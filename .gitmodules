@@ -1,0 +1,3 @@
+[submodule "vendor/www-sacred"]
+	path = vendor/www-sacred
+	url = https://github.com/internet-development/www-sacred.git
