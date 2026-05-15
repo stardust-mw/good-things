@@ -1,36 +1,120 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Good Things
+
+A personal collection site for objects, references, covers, hardware, and other visual notes. The app uses Notion as the database and presents the collection in a compact SRCL-inspired terminal grid.
+
+## Stack
+
+- Next.js 16 App Router
+- React 19
+- TypeScript
+- CSS Modules
+- SRCL component styles copied into `src/components/sacred`
+- Notion API as the data source
+- Sharp-powered thumbnail proxy for faster card images
+
+## Features
+
+- Notion-backed collection grid with no local fallback data
+- Category filtering with the selected category persisted in the URL
+- Detail modal with image/video/embed support
+- Arrow-key navigation inside the detail modal
+- Light/dark theme toggle in the header, persisted in `localStorage`
+- Server-side thumbnail route for remote Notion/S3 images
+- Card images filtered out when both `Image` and `Image URL` are empty
 
 ## Getting Started
 
-First, run the development server:
+Install dependencies:
+
+```bash
+npm install
+```
+
+Create `.env.local` from `.env.example`:
+
+```bash
+cp .env.example .env.local
+```
+
+Required environment variables:
+
+```bash
+NOTION_TOKEN=ntn_xxx
+NOTION_DATABASE_ID=351d6741784580bda948dd157ad2c83c
+# Optional. If omitted, the app reads the first data source from NOTION_DATABASE_ID.
+NOTION_DATA_SOURCE_ID=
+```
+
+Run the development server:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Or specify a port:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run dev -- --port 3001
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Open `http://localhost:3000` or the port printed by Next.js.
 
-## Learn More
+## Notion Fields
 
-To learn more about Next.js, take a look at the following resources:
+The integration accepts English and Chinese aliases for most fields. Recommended fields:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Field | Purpose |
+| --- | --- |
+| `Title` | Item name. `Name`, Chinese aliases, and the first Notion title property are also supported. |
+| `Image` | Preferred image/file field. Notion file uploads and external files are supported. |
+| `Image URL` | Fallback image URL when `Image` is empty. |
+| `Video` | Video URL for video resources. |
+| `Embed URL` | Embed/iframe URL for embedded resources. |
+| `Category` | Category shown in the left navigation. Defaults to `OBJECTS`. |
+| `Source` | Human-readable source name. |
+| `Link` | Primary outbound link shown in the modal. |
+| `Source URL` | Fallback outbound source link. |
+| `License` | License label. |
+| `License URL` | License link. |
+| `Published` | Optional visibility flag. False/draft/hidden values are not shown. |
+| `Order` | Optional numeric sort order. |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Rows without both `Image` and `Image URL`, and without a video URL, are not displayed.
 
-## Deploy on Vercel
+## Image Loading
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Notion-hosted files are temporary signed S3 URLs. Direct card rendering is reliable but can be slow for large source files, so cards use:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```text
+/api/good-things/image?src=...&w=640
+```
+
+That route fetches the remote image, resizes it with Sharp, converts it to WebP, and caches the generated image in memory for the current server process. The detail modal still uses the original image URL for full-size viewing.
+
+## Project Structure
+
+```text
+src/app/                     App Router entrypoints and routes
+src/app/api/good-things/     Notion JSON API and image thumbnail proxy
+src/components/              App-specific UI components
+src/components/sacred/       Copied SRCL components
+src/components/ui/index.ts   Local component export surface
+src/lib/notionGoodThings.ts  Notion API integration and field mapping
+src/styles/sacred.css        SRCL theme tokens and light/dark themes
+public/                      Static assets
+```
+
+## Scripts
+
+```bash
+npm run dev      # Start Next.js dev server
+npm run build    # Production build
+npm run start    # Start production server after build
+npm run lint     # ESLint
+```
+
+## Notes
+
+- The app targets Next.js 16. Read `node_modules/next/dist/docs/` before changing Next-specific APIs.
+- `.env.local` contains private Notion credentials and must not be committed.
+- The light/dark mode is controlled by `body.theme-light` and `body.theme-dark`.

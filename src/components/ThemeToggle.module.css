@@ -1,0 +1,31 @@
+.root {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  display: inline-flex;
+  height: 24px;
+  justify-content: center;
+  justify-self: end;
+  padding: 0;
+  width: 24px;
+}
+
+.swatch {
+  background: var(--color-black);
+  border: 1px solid var(--theme-text);
+  display: block;
+  height: 12px;
+  width: 12px;
+}
+
+.root[data-mode="dark"] .swatch {
+  background: var(--color-white);
+}
+
+.root:focus-visible {
+  outline: 1px solid var(--theme-text);
+  outline-offset: 3px;
+}
+
