@@ -86,10 +86,10 @@ Rows without both `Image` and `Image URL`, and without a video URL, are not disp
 Notion-hosted files are temporary signed S3 URLs. Direct card rendering is reliable but can be slow for large source files, so cards use:
 
 ```text
-/api/good-things/image?src=...&w=640
+/api/good-things/image?id=notion-page-id&w=420
 ```
 
-That route fetches the remote image, resizes it with Sharp, converts it to WebP, and caches the generated image in memory for the current server process. The detail modal still uses the original image URL for full-size viewing.
+That route resolves the current Notion image URL from the stable page id, fetches the remote image, resizes it with Sharp, converts it to WebP, and returns CDN-friendly cache headers. The detail modal still uses the original image URL for full-size viewing.
 
 ## Project Structure
 

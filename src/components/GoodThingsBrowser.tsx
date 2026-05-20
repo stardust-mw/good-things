@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 
-import GoodThingCard from "@/components/GoodThingCard";
+import GoodThingCard, { getGoodThingThumbnailSrc } from "@/components/GoodThingCard";
 import GoodThingDetailModal from "@/components/GoodThingDetailModal";
 import ThemeToggle from "@/components/ThemeToggle";
 import type { GoodThingItem } from "@/components/goodThingTypes";
@@ -29,6 +29,12 @@ function getCategoryFromParam(categories: CategoryItem[], value: string | null) 
   if (!value) return "ALL";
 
   return categories.find((category) => category.label.toLowerCase() === value.toLowerCase())?.label ?? "ALL";
+}
+
+function getCategoryHref(label: string) {
+  if (label === "ALL") return "/";
+
+  return "/?" + new URLSearchParams({ [CATEGORY_PARAM]: label }).toString();
 }
 
 type GoodThingsBrowserProps = {
@@ -63,7 +69,28 @@ function GoodThingsBrowser({
   const [selectedItemKey, setSelectedItemKey] = React.useState<string | null>(null);
   const gridRef = React.useRef<HTMLElement | null>(null);
   const imageErrorRefreshRef = React.useRef(0);
+  const imagePreloadRef = React.useRef(new Map<string, HTMLImageElement>());
   const lastRefreshRef = React.useRef(0);
+
+  const preloadThumbnails = React.useCallback((targetItems: GoodThingItem[]) => {
+    const sources = Array.from(
+      new Set(
+        targetItems
+          .filter((item) => Boolean(item.image.src))
+          .map((item) => getGoodThingThumbnailSrc(item.image.src, item.notionPageId)),
+      ),
+    );
+
+    sources.forEach((src) => {
+      if (imagePreloadRef.current.has(src)) return;
+
+      const image = new window.Image();
+      image.decoding = "async";
+      image.loading = "eager";
+      image.src = src;
+      imagePreloadRef.current.set(src, image);
+    });
+  }, []);
 
   const refreshItems = React.useCallback(async () => {
     lastRefreshRef.current = Date.now();
@@ -149,6 +176,16 @@ function GoodThingsBrowser({
     return activeCategory === "ALL" ? browserItems : browserItems.filter((item) => item.category === activeCategory);
   }, [activeCategory, browserItems]);
 
+  React.useEffect(() => {
+    preloadThumbnails(visibleItems);
+  }, [preloadThumbnails, visibleItems]);
+
+  React.useEffect(() => {
+    const timeoutId = window.setTimeout(() => preloadThumbnails(browserItems), 800);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [browserItems, preloadThumbnails]);
+
   const selectedItem = React.useMemo(() => {
     if (!selectedItemKey) return null;
 
@@ -210,18 +247,21 @@ function GoodThingsBrowser({
             const isActive = category.label === activeCategory;
 
             return (
-              <button
+              <a
                 aria-current={isActive ? "page" : undefined}
                 className={categoryLinkClassName}
+                href={getCategoryHref(category.label)}
                 key={category.label}
-                onClick={() => updateSelectedCategory(category.label)}
-                type="button"
+                onClick={(event) => {
+                  event.preventDefault();
+                  updateSelectedCategory(category.label);
+                }}
               >
                 <span className={categoryNameClassName}>
                   <span className={categoryCodeClassName}>{category.code}</span>
                   <span>{formatCategoryLabel(category.label)}</span>
                 </span>
-              </button>
+              </a>
             );
           })}
         </nav>
@@ -231,7 +271,7 @@ function GoodThingsBrowser({
         {visibleItems.map((item, index) => (
           <GoodThingCard
             {...item}
-            eager={index < 4}
+            eager={index < 12}
             key={item.notionPageId ?? item.title}
             onImageError={refreshAfterImageError}
             onSelect={() => setSelectedItemKey(getGoodThingKey(item))}

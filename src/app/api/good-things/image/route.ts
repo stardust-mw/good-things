@@ -1,5 +1,8 @@
 import sharp from "sharp";
 
+import type { GoodThingItem } from "@/components/goodThingTypes";
+import { getGoodThings } from "@/lib/notionGoodThings";
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -10,13 +13,16 @@ const ALLOWED_IMAGE_HOSTS = [
   "commons.wikimedia.org",
   "images.unsplash.com",
 ];
+const GOOD_THINGS_TTL = 60 * 1000;
 
 const imageCache = new Map<string, { body: ArrayBuffer; contentType: string }>();
+let goodThingsCache: { expiresAt: number; items: GoodThingItem[] } | null = null;
+let goodThingsRequest: Promise<GoodThingItem[]> | null = null;
 
 function createImageResponse(payload: { body: ArrayBuffer; contentType: string }) {
   return new Response(payload.body, {
     headers: {
-      "Cache-Control": "public, max-age=86400",
+      "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
       "Content-Length": String(payload.body.byteLength),
       "Content-Type": payload.contentType,
     },
@@ -36,28 +42,74 @@ function isAllowedImageUrl(value: string) {
 
 function getWidth(value: string | null) {
   const width = Number(value);
-  if (!Number.isFinite(width)) return 640;
+  if (!Number.isFinite(width)) return 420;
   return Math.min(Math.max(Math.round(width), 160), 1200);
+}
+
+function getStableSourceKey(src: string) {
+  try {
+    const url = new URL(src);
+    return url.origin + url.pathname;
+  } catch {
+    return src;
+  }
+}
+
+async function getCachedGoodThings() {
+  if (goodThingsCache && goodThingsCache.expiresAt > Date.now()) return goodThingsCache.items;
+
+  goodThingsRequest ??= getGoodThings().finally(() => {
+    goodThingsRequest = null;
+  });
+
+  const items = await goodThingsRequest;
+  goodThingsCache = {
+    expiresAt: Date.now() + GOOD_THINGS_TTL,
+    items,
+  };
+
+  return items;
+}
+
+async function resolveImageSource(id: string, src: string, width: number) {
+  if (id) {
+    const items = await getCachedGoodThings();
+    const item = items.find((candidate) => candidate.notionPageId === id);
+    if (item?.image.src) {
+      return {
+        cacheKey: "id:" + id + ":w:" + width,
+        src: item.image.src,
+      };
+    }
+  }
+
+  if (!src) return null;
+
+  return {
+    cacheKey: "src:" + getStableSourceKey(src) + ":w:" + width,
+    src,
+  };
 }
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  const id = url.searchParams.get("id") ?? "";
   const src = url.searchParams.get("src") ?? "";
   const width = getWidth(url.searchParams.get("w"));
+  const resolved = await resolveImageSource(id, src, width);
 
-  if (!src || !isAllowedImageUrl(src)) {
+  if (!resolved || !isAllowedImageUrl(resolved.src)) {
     return new Response("Invalid image source", { status: 400 });
   }
 
-  const cacheKey = width + ":" + src;
-  const cached = imageCache.get(cacheKey);
+  const cached = imageCache.get(resolved.cacheKey);
   if (cached) return createImageResponse(cached);
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
 
   try {
-    const response = await fetch(src, {
+    const response = await fetch(resolved.src, {
       cache: "no-store",
       signal: controller.signal,
     });
@@ -78,16 +130,16 @@ export async function GET(request: Request) {
           withoutEnlargement: true,
           width,
         })
-        .webp({ quality: 76 })
+        .webp({ quality: 74 })
         .toBuffer();
       const body = output.buffer.slice(output.byteOffset, output.byteOffset + output.byteLength) as ArrayBuffer;
       const payload = { body, contentType: "image/webp" };
-      imageCache.set(cacheKey, payload);
+      imageCache.set(resolved.cacheKey, payload);
       return createImageResponse(payload);
     } catch {
       const body = input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength) as ArrayBuffer;
       const payload = { body, contentType: originalContentType };
-      imageCache.set(cacheKey, payload);
+      imageCache.set(resolved.cacheKey, payload);
       return createImageResponse(payload);
     }
   } catch {

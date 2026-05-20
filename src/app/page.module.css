@@ -118,16 +118,21 @@
   color: var(--ansi-240-gray-35);
 }
 
-.categoryLink:hover,
-.categoryLink:focus,
+.categoryLink:hover:not([aria-current="page"]),
+.categoryLink:focus-visible:not([aria-current="page"]) {
+  background: var(--theme-background-input);
+  color: var(--theme-text);
+  outline: 0;
+}
+
 .categoryLink[aria-current="page"] {
   background: var(--theme-focused-foreground);
   color: var(--theme-text);
   outline: 0;
 }
 
-.categoryLink:hover .categoryCode,
-.categoryLink:focus .categoryCode,
+.categoryLink:hover:not([aria-current="page"]) .categoryCode,
+.categoryLink:focus-visible:not([aria-current="page"]) .categoryCode,
 .categoryLink[aria-current="page"] .categoryCode {
   color: var(--theme-text);
 }

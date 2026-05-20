@@ -6,7 +6,7 @@ import * as React from "react";
 import type { GoodThingItem } from "@/components/goodThingTypes";
 import styles from "./GoodThingCard.module.css";
 
-type GoodThingCardProps = Pick<GoodThingItem, "image" | "title"> & {
+type GoodThingCardProps = Pick<GoodThingItem, "image" | "notionPageId" | "title"> & {
   eager?: boolean;
   onImageError?: () => void;
   onSelect?: () => void;
@@ -29,16 +29,23 @@ function shouldUseThumbnailProxy(src: string) {
   }
 }
 
-function getThumbnailSrc(src: string) {
+export function getGoodThingThumbnailSrc(src: string, id?: string) {
   if (!shouldUseThumbnailProxy(src)) return src;
 
-  return "/api/good-things/image?" + new URLSearchParams({ src, w: "640" }).toString();
+  const params = new URLSearchParams({ w: "420" });
+  if (id) {
+    params.set("id", id);
+  } else {
+    params.set("src", src);
+  }
+
+  return "/api/good-things/image?" + params.toString();
 }
 
-function GoodThingCard({ eager = false, image, onImageError, onSelect, title }: GoodThingCardProps) {
+function GoodThingCard({ eager = false, image, notionPageId, onImageError, onSelect, title }: GoodThingCardProps) {
   const rootRef = React.useRef<HTMLElement | null>(null);
   const imageErrorSrcRef = React.useRef("");
-  const cardImageSrc = image.src ? getThumbnailSrc(image.src) : "";
+  const cardImageSrc = image.src ? getGoodThingThumbnailSrc(image.src, notionPageId) : "";
   const usesThumbnailProxy = cardImageSrc.startsWith("/api/good-things/image?");
 
   React.useEffect(() => {
